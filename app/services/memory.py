@@ -17,7 +17,7 @@ def ensure_index():
     from pinecone import ServerlessSpec 
 
     pc = client()
-    if settings.pinecone_index not in pc.list_indexes().name():
+    if settings.pinecone_index not in pc.list_indexes().names():
         pc.create_index(
                 name=settings.pinecone_index,
                 dimension=DIM,
@@ -42,12 +42,12 @@ def index():
 
 def embedding(text):
     from app.services.aws_client import bedrock_runtime_client
-    body=json.dump({
+    body=json.dumps({
         "inputText":text,
-        "dimension":DIM,
+        "dimensions":DIM,
         "normalize":True,})
     r=bedrock_runtime_client().invoke_model(
-                            modelID=settings.bedrock_embed_model,
+                            modelId=settings.bedrock_embed_model,
                             body=body,
                             contentType='application/json',
                             accept="application/json")
@@ -64,6 +64,11 @@ def seed_policies(docs):
         idx.upsert(vectors=[{'id': str(doc['id']), 'values': embedding(content),
                              'metadata': {'text': content, 'title': doc['title']}}], namespace='company-policy')
     return {'indexed': len(docs), 'namespace': 'company-policy'}
+
+def search_policies(question, top_k=3):
+    r = index().query(vector=embedding(question), top_k=top_k,
+                      include_metadata=True, namespace='company-policy')
+    return [m.metadata['text'] for m in r.matches if m.metadata and m.metadata.get('text')]
 
 def upsert_fact(thread_id, key, value):
     """Stable vector ID overwrites old preference when updated; scoped by thread."""

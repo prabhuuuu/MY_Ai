@@ -18,12 +18,12 @@ _BLOCK_PATTERNS = (
 
 @lru_cache(maxsize=1)
 def get_rails():
-    from langchain_aws import ChatBedrock
+    from langchain_aws import ChatBedrockConverse
     from nemoguardrails import LLMRails, RailsConfig
     from app.services.aws_client import bedrock_runtime_client
     cfg = RailsConfig.from_path(str(Path(__file__).resolve().parents[2] / 'rails'))
-    llm = ChatBedrock(client=bedrock_runtime_client(), model_id=settings.bedrock_chat_model,
-                     region_name=settings.aws_region, model_kwargs={'temperature': 0})
+    llm = ChatBedrockConverse(client=bedrock_runtime_client(), model_id=settings.bedrock_chat_model,
+                              region_name=settings.aws_region, temperature=0)
     return LLMRails(cfg, llm=llm)
 
 def validate(text):
@@ -34,7 +34,9 @@ def validate(text):
     if settings.enable_nemo:
         # The NeMo input flow is a classifier. Do not return its generated reply
         # to the user; a benign message must still go through the agents.
-        result = get_rails().generate(messages=[{'role': 'user', 'content': text}])
+        result = get_rails().generate(
+            messages=[{'role': 'user', 'content': text}],
+            options={'rails': ['input']})
         content = result.get('content', '') if isinstance(result, dict) else getattr(result, 'content', '')
         if 'i cannot help with that request' in str(content).lower():
             raise ValueError('Request blocked by NeMo Guardrails.')
