@@ -64,3 +64,16 @@ def seed_policies(docs):
         idx.upsert(vectors=[{'id': str(doc['id']), 'values': embedding(content),
                              'metadata': {'text': content, 'title': doc['title']}}], namespace='company-policy')
     return {'indexed': len(docs), 'namespace': 'company-policy'}
+
+def upsert_fact(thread_id, key, value):
+    """Stable vector ID overwrites old preference when updated; scoped by thread."""
+    text = f'{key}: {value}'
+    vector_id = hashlib.sha256(f'{thread_id}:{key}'.encode()).hexdigest()
+    index().upsert(vectors=[{'id': vector_id, 'values': embedding(text),
+                             'metadata': {'text': text, 'thread_id': thread_id, 'key': key}}],
+                   namespace='customer-memory')
+
+def search_memories(thread_id, question, top_k=5):
+    result = index().query(vector=embedding(question), top_k=top_k, include_metadata=True,
+                           namespace='customer-memory', filter={'thread_id': {'$eq': thread_id}})
+    return [m.metadata['text'] for m in result.matches if m.metadata and m.metadata.get('text')]
