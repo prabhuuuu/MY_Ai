@@ -1,4 +1,5 @@
 import uuid,json,logging
+from functools import wraps
 from pathlib import Path
 import rius
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -21,6 +22,15 @@ templates=Jinja2Templates(directory=base/'templates')
 workflow=None
 _checkpoint_context=None
 
+def observe_route(func):
+    observed = rius.observe(func)
+
+    @wraps(func)
+    def wrapped(*args, **kwargs):
+        return observed(*args, **kwargs)
+
+    return wrapped
+
 @app.on_event('startup')
 def startup():
     global workflow,_checkpoint_context
@@ -39,7 +49,7 @@ def startup():
 
     workflow=build(checkpointer)
     results=seed_policies(policies())
-    event("system","knowledge_seeded","results")
+    event("system","knowledge_seeded",results)
 
     
 @app.on_event('shutdown')
@@ -65,7 +75,7 @@ def view(thread_id):
 def home(request: Request): return templates.TemplateResponse(request, 'index.html', {})
 
 @app.post('/api/chat')
-@rius.observe
+@observe_route
 def chat(req: ChatRequest):
     thread = req.thread_id or str(uuid.uuid4())
     if req.thread_id:
@@ -77,6 +87,10 @@ def chat(req: ChatRequest):
     except ValueError as e:
         event(thread,'guardrail_blocked',{'reason':str(e)})
         return {'thread_id':thread,'status':'completed','answer':'I cannot help with that request.'}
+    except Exception as e:
+        logging.getLogger(__name__).exception('Input validation failed')
+        event(thread,'error',{'error_type':type(e).__name__,'message':str(e)[:300]})
+        raise HTTPException(500,'Input validation failed; inspect server logs and /api/events/{thread_id}.')
     try:
         # Explicit facts are persisted in Postgres and Pinecone. Do not swallow vector errors.
         extracted = extract_facts(req.question)
@@ -96,7 +110,7 @@ def chat(req: ChatRequest):
 
 
 @app.post('/api/approve')
-@rius.observe
+@observe_route
 def approve(req: ApprovalRequest):
     state = workflow.get_state({'configurable':{'thread_id':req.thread_id}})
     if not state.interrupts: raise HTTPException(409,'No pending approval for this case')

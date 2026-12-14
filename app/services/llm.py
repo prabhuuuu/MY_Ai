@@ -15,8 +15,10 @@ def chat_model():
 def respond(system,question):
     output=chat_model().invoke(
         [SystemMessage(content=system),HumanMessage(content=question)])
-    if isinstance(output,str):
-        return output
-    if isinstance(output,list):
-        return "".join(x.get("text","") for x in output if isinstance(x,dict)).strip()
-    return str(output)
+    content = output.content
+    if isinstance(content, list):
+        content = "".join(
+            block.get("text", "") if isinstance(block, dict) else str(block)
+            for block in content
+        )
+    return content.strip()

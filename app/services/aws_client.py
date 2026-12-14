@@ -14,5 +14,5 @@ def bedrock_runtime_client():
         if settings.aws_session_token:
             kwargs["aws_session_token"]=settings.aws_session_token
     elif settings.aws_access_key_id or settings.aws_secret_access_key:
-        raise ValueError("set both keys in env")
+        raise RuntimeError("set both keys in env")
     return boto3.client("bedrock-runtime",**kwargs)
